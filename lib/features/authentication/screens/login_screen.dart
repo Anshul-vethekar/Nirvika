@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_sizes.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/routing/app_routes.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../providers/auth_providers.dart';
 
@@ -12,6 +14,7 @@ class AuthValidators {
   const AuthValidators._();
 
   static final RegExp _phone = RegExp(r'^\+?[1-9]\d{6,14}$');
+  static final RegExp _otp = RegExp(r'^\d{4,8}$');
 
   static String? phone(String? value) {
     final v = value?.trim() ?? '';
@@ -26,6 +29,13 @@ class AuthValidators {
     final v = value ?? '';
     if (v.isEmpty) return 'Enter your password';
     if (v.length < 8) return 'Password must be at least 8 characters';
+    return null;
+  }
+
+  static String? otp(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Enter the verification code';
+    if (!_otp.hasMatch(v)) return 'Enter the digits from the code';
     return null;
   }
 }
@@ -120,11 +130,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 validator: AuthValidators.password,
                 onFieldSubmitted: (_) => _submit(),
               ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _loading
+                      ? null
+                      : () => context.push(AppRoutes.forgotPassword),
+                  child: const Text(AppStrings.forgotPassword),
+                ),
+              ),
               if (_error != null) ...[
-                const SizedBox(height: AppSizes.gapMd),
+                const SizedBox(height: AppSizes.gapSm),
                 Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
               ],
-              const SizedBox(height: AppSizes.gapXl),
+              const SizedBox(height: AppSizes.gapLg),
               PrimaryButton(
                 label: AppStrings.login,
                 loading: _loading,

@@ -13,16 +13,48 @@ class AuthRepository {
     required String phone,
     String? email,
     required String password,
+    required String otp,
   }) async {
     final data = await _api.post('/auth/register', data: {
       'fullName': fullName,
       'phone': phone,
       'email': (email == null || email.trim().isEmpty) ? null : email.trim(),
       'password': password,
+      'otp': otp,
     }) as Map<String, dynamic>;
     final tokens = TokenResponse.fromJson(data);
     await _persist(tokens);
     return tokens;
+  }
+
+  /// Requests a verification code for a new account. Throws if the number is taken.
+  /// The code is delivered to [email].
+  Future<OtpResponse> requestRegistrationOtp(String phone, String email) async {
+    final data = await _api.post('/auth/register/otp', data: {
+      'phone': phone,
+      'email': email.trim(),
+    }) as Map<String, dynamic>;
+    return OtpResponse.fromJson(data);
+  }
+
+  /// Requests a password-reset code. Throws if no account uses this number.
+  Future<OtpResponse> requestPasswordResetOtp(String phone) async {
+    final data = await _api.post('/auth/password/otp', data: {'phone': phone})
+        as Map<String, dynamic>;
+    return OtpResponse.fromJson(data);
+  }
+
+  /// Completes a password reset with the code sent to [phone].
+  Future<void> resetPassword({
+    required String phone,
+    required String otp,
+    required String newPassword,
+  }) async {
+    await _api.post('/auth/password/reset', data: {
+      'phone': phone,
+      'otp': otp,
+      'newPassword': newPassword,
+    });
   }
 
   Future<TokenResponse> login({required String phone, required String password}) async {

@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_sizes.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/models/user.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../providers/auth_providers.dart';
 import 'login_screen.dart' show AuthValidators;
@@ -21,8 +23,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _otpController = TextEditingController();
   bool _loading = false;
+  bool _sendingOtp = false;
+  bool _otpSent = false;
   bool _obscure = true;
+  OtpResponse? _otpInfo;
   String? _error;
 
   @override
@@ -31,7 +37,33 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _otpController.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendOtp() async {
+    setState(() => _error = null);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _sendingOtp = true);
+    try {
+      final info = await ref
+          .read(authControllerProvider.notifier)
+          .requestRegistrationOtp(
+            _phoneController.text.trim(),
+            _emailController.text.trim(),
+          );
+      if (!mounted) return;
+      setState(() {
+        _otpSent = true;
+        _otpInfo = info;
+      });
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } catch (e) {
+      setState(() => _error = 'Could not send a verification code: $e');
+    } finally {
+      if (mounted) setState(() => _sendingOtp = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -44,6 +76,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             phone: _phoneController.text.trim(),
             email: _emailController.text.trim(),
             password: _passwordController.text,
+            otp: _otpController.text.trim(),
           );
       // The router redirects to onboarding after a successful registration.
     } on ApiException catch (e) {
@@ -57,6 +90,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text(AppStrings.register)),
       body: SafeArea(
@@ -91,13 +125,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(
-                  labelText: AppStrings.emailOptional,
+                  labelText: 'Email',
+                  hintText: 'you@example.com',
                   prefixIcon: Icon(Icons.email_outlined),
                 ),
                 validator: (v) {
                   final value = v?.trim() ?? '';
-                  if (value.isEmpty) return null;
-                  return value.contains('@') ? null : 'Enter a valid email';
+                  if (value.isEmpty) {
+                    return 'Enter your email to receive the code';
+                  }
+                  final ok = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value);
+                  return ok ? null : 'Enter a valid email';
                 },
               ),
               const SizedBox(height: AppSizes.gapLg),
@@ -114,19 +152,77 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
                 validator: AuthValidators.password,
               ),
+              if (!_otpSent) ...[
+                const SizedBox(height: AppSizes.gapXl),
+                PrimaryButton(
+                  label: 'Send verification code',
+                  loading: _sendingOtp,
+                  onPressed: _sendOtp,
+                ),
+              ] else ...[
+                const SizedBox(height: AppSizes.gapXl),
+                _otpNotice(theme),
+                const SizedBox(height: AppSizes.gapLg),
+                TextFormField(
+                  controller: _otpController,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  maxLength: 8,
+                  decoration: const InputDecoration(
+                    labelText: 'Verification code',
+                    prefixIcon: Icon(Icons.sms_outlined),
+                    counterText: '',
+                  ),
+                  validator: AuthValidators.otp,
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _sendingOtp ? null : _sendOtp,
+                    child: const Text('Resend code'),
+                  ),
+                ),
+                const SizedBox(height: AppSizes.gapSm),
+                PrimaryButton(
+                  label: 'Create account',
+                  loading: _loading,
+                  onPressed: _submit,
+                ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: AppSizes.gapMd),
-                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
               ],
-              const SizedBox(height: AppSizes.gapXl),
-              PrimaryButton(
-                label: 'Create account',
-                loading: _loading,
-                onPressed: _submit,
-              ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _otpNotice(ThemeData theme) {
+    final info = _otpInfo;
+    final devCode = info?.devCode;
+    final String message;
+    if (info != null && info.delivered) {
+      message = info.detail.isNotEmpty
+          ? info.detail
+          : 'We sent a verification code to your email.';
+    } else if (devCode != null && devCode.isNotEmpty) {
+      message = 'Development build — no message was sent. Your code is $devCode.';
+    } else {
+      message = info?.detail.isNotEmpty == true
+          ? info!.detail
+          : 'Enter the code to verify your number.';
+    }
+    return AppCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: theme.colorScheme.primary),
+          const SizedBox(width: AppSizes.gapSm),
+          Expanded(child: Text(message, style: theme.textTheme.bodyMedium)),
+        ],
       ),
     );
   }

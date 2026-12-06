@@ -99,12 +99,14 @@ class AuthController extends StateNotifier<AuthState> {
     required String phone,
     String? email,
     required String password,
+    required String otp,
   }) async {
     final tokens = await _repo.register(
       fullName: fullName,
       phone: phone,
       email: email,
       password: password,
+      otp: otp,
     );
     state = AuthState(
       status: AuthStatus.authenticated,
@@ -112,6 +114,22 @@ class AuthController extends StateNotifier<AuthState> {
       onboardingCompleted: _onboardingCompleted,
     );
   }
+
+  /// Requests a verification code to create a new account, delivered to [email].
+  Future<OtpResponse> requestRegistrationOtp(String phone, String email) =>
+      _repo.requestRegistrationOtp(phone, email);
+
+  /// Requests a verification code to reset a forgotten password.
+  Future<OtpResponse> requestPasswordResetOtp(String phone) =>
+      _repo.requestPasswordResetOtp(phone);
+
+  /// Completes a password reset. Does not change the session — the user is signed out.
+  Future<void> resetPassword({
+    required String phone,
+    required String otp,
+    required String newPassword,
+  }) =>
+      _repo.resetPassword(phone: phone, otp: otp, newPassword: newPassword);
 
   Future<void> completeOnboarding() async {
     await _prefs.setBool(_onboardingKey, true);

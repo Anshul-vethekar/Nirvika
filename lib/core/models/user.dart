@@ -73,3 +73,32 @@ class TokenResponse {
         user: AppUser.fromJson(json['user'] as Map<String, dynamic>),
       );
 }
+
+/// Mirrors `AuthDtos.OtpResponse`. [channel] tells the app how the code was (or was
+/// not) delivered — currently `SMS` when a gateway is configured, otherwise
+/// `CONSOLE`. [delivered] is never overstated: it stays false when no SMS went out.
+/// [devCode] is only populated by a development backend (`nirvika.otp.dev-echo`) and
+/// must be absent in production.
+class OtpResponse {
+  const OtpResponse({
+    required this.channel,
+    required this.delivered,
+    required this.detail,
+    required this.expiresInSeconds,
+    this.devCode,
+  });
+
+  final String channel;
+  final bool delivered;
+  final String detail;
+  final int expiresInSeconds;
+  final String? devCode;
+
+  factory OtpResponse.fromJson(Map<String, dynamic> json) => OtpResponse(
+        channel: json['channel'] as String? ?? 'CONSOLE',
+        delivered: json['delivered'] as bool? ?? false,
+        detail: json['detail'] as String? ?? '',
+        expiresInSeconds: (json['expiresInSeconds'] as num?)?.toInt() ?? 0,
+        devCode: json['devCode'] as String?,
+      );
+}
